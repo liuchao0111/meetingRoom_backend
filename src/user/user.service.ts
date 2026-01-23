@@ -1,3 +1,4 @@
+import { UpdateUserDto } from './dto/update-user.dto';
 import { LoginUserDto } from './dto/login-user.dto';
 import { RedisService } from './../redis/redis.service';
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -10,6 +11,9 @@ import { Permission } from './entities/permission.entity';
 import { LoginUserVo } from './vo/login-user.vo';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { UserDetailVo } from './vo/user-info.vo';
+import { UpdateUserPasswordDto } from './dto/update-user-password.dot';
+import { EmailService } from '../email/email.service';
 
 @Injectable()
 export class UserService {
@@ -19,6 +23,7 @@ export class UserService {
     private readonly redisService: RedisService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly emailService: EmailService,
   ) {}
   private logger = new Logger();
 
@@ -186,5 +191,128 @@ export class UserService {
           .values(),
       ),
     };
+  }
+
+  //根据 id 查询用户信息
+  async findUserDetailById(userId: number) {
+    const user = await this.userRepository.findOne({
+      where: {
+        id: userId,
+      },
+    });
+    const vo = new UserDetailVo();
+    vo.id = user!.id;
+    vo.email = user!.email;
+    vo.username = user!.username;
+    vo.headPic = user!.headPic;
+    vo.phoneNumber = user!.phoneNumber;
+    vo.nickName = user!.nickname;
+    vo.createTime = user!.createTime;
+    vo.isFrozen = user!.isFrozen;
+
+    return vo;
+  }
+
+  //更新密码
+  async updatePassword(userId: number, passwordDto: UpdateUserPasswordDto) {
+    const captcha = await this.redisService.get(
+      `update_password_captcha_${passwordDto.email}`,
+    );
+
+    if (!captcha) {
+      throw new HttpException('验证码已失效', HttpStatus.BAD_REQUEST);
+    }
+    if (passwordDto.captcha !== captcha) {
+      throw new HttpException('验证码不正确', HttpStatus.BAD_REQUEST);
+    }
+
+    const foundUser = await this.userRepository.findOne({
+      where: {
+        id: userId,
+      },
+    });
+
+    foundUser!.password = md5(passwordDto.password);
+    try {
+      await this.userRepository.save(foundUser!);
+      return '修改成功';
+    } catch (e) {
+      this.logger.error(e, UserService);
+      return '修改失败';
+    }
+  }
+
+  //更新用户信息
+  async update(userId: number, updateUserDto: UpdateUserDto) {
+    const captcha = await this.redisService.get(
+      `update_user_captcha_${updateUserDto.email}`,
+    );
+    console.log(`update_user_captcha_${updateUserDto.email}`, 9999);
+    if (!captcha) {
+      throw new HttpException('验证码已失效', HttpStatus.BAD_REQUEST);
+    }
+    if (updateUserDto.captcha !== captcha) {
+      throw new HttpException('验证码不正确', HttpStatus.BAD_REQUEST);
+    }
+
+    const foundUser = await this.userRepository.findOne({
+      where: {
+        id: userId,
+      },
+    });
+
+    if (foundUser && updateUserDto.nickname) {
+      foundUser.nickname = updateUserDto.nickname;
+    }
+    if (foundUser && updateUserDto.headPic) {
+      foundUser.headPic = updateUserDto.headPic;
+    }
+
+    try {
+      await this.userRepository.save(foundUser!);
+      return '更新成功';
+    } catch (e) {
+      this.logger.error(e, UserService);
+      return '更新失败';
+    }
+  }
+
+  //发送验证码（统一方法）
+  async sendCaptcha(
+    address: string,
+    type: 'register' | 'update_password' | 'update_user',
+  ) {
+    const code = Math.random().toString().slice(2, 8);
+
+    const captchaConfig = {
+      register: {
+        key: `captcha_${address}`,
+        ttl: 5 * 60,
+        subject: '注册验证码',
+        html: `<h2>欢迎注册会议室预约系统</h2><p>您的验证码为: ${code}</p>`,
+      },
+      update_password: {
+        key: `update_password_captcha_${address}`,
+        ttl: 10 * 60,
+        subject: '修改密码验证码',
+        html: `<h2>修改密码验证码</h2><p>您的验证码为: ${code}</p>`,
+      },
+      update_user: {
+        key: `update_user_captcha_${address}`,
+        ttl: 10 * 60,
+        subject: '更改用户信息验证码',
+        html: `<p>您的验证码为: ${code}</p>`,
+      },
+    };
+
+    const config = captchaConfig[type];
+    await this.redisService.set(config.key, code, config.ttl);
+    await this.emailService.sendMail({
+      to: address,
+      subject: config.subject,
+      html: config.html,
+    });
+
+    return '发送成功';
   }
 }

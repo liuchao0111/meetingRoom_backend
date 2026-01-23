@@ -60,6 +60,7 @@ export class LoginGuard implements CanActivate {
       };
       return true;
     } catch (e) {
+      console.log(e);
       throw new UnauthorizedException('token 失效，请重新登录');
     }
   }

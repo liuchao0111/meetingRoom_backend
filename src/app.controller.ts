@@ -1,4 +1,4 @@
-import { Controller, Get, SetMetadata } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { AppService } from './app.service';
 import { RequireLogin, RequirePermission } from './custom.decorator';
 
@@ -19,7 +19,7 @@ export class AppController {
   }
 
   @Get('bbb')
-  @SetMetadata('require-permission', ['ccc'])
+  // @SetMetadata('require-permission', ['ccc'])
   bbb() {
     return 'bbb';
   }

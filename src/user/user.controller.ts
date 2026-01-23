@@ -4,6 +4,9 @@ import { RegisterUserDto } from './dto/register-user.dto';
 import { RedisService } from 'src/redis/redis.service';
 import { EmailService } from './../email/email.service';
 import { LoginUserDto } from './dto/login-user.dto';
+import { RequireLogin, UserInfo } from 'src/custom.decorator';
+import { UpdateUserPasswordDto } from './dto/update-user-password.dot';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 @Controller('user')
 export class UserController {
@@ -20,40 +23,56 @@ export class UserController {
     return this.userService.register(registerUser);
   }
 
-  //获取注册码
-  @Post('register-captcha')
-  async captcha(@Body('address') address: string) {
-    const code = Math.random().toString().slice(2, 8);
-    await this.redisService.set(`captcha_${address}`, code, 5 * 60);
-
-    await this.emailService.sendMail({
-      to: address,
-      subject: '注册验证码',
-      html: `<h2>欢迎注册会议室预约系统</h2><p>您的验证码为:${code}</p>`,
-    });
-
-    return '发送成功';
+  //获取验证码（统一接口）
+  @Get('captcha')
+  async captcha(
+    @Query('address') address: string,
+    @Query('type') type: 'register' | 'update_password' | 'update_user',
+  ) {
+    return this.userService.sendCaptcha(address, type);
   }
 
-  //登陆
-  @Post('login')
-  async login(@Body() loginUserDto: LoginUserDto) {
-    return this.userService.login(loginUserDto, false);
+  //登录
+  @Post(['login', 'admin/login'])
+  async login(
+    @Body() loginUserDto: LoginUserDto,
+    @Query('isAdmin') isAdmin: string,
+  ) {
+    return this.userService.login(loginUserDto, isAdmin === 'true');
   }
 
-  //后台登陆
-  @Post('admin/login')
-  async adminLogin(@Body() loginUserDto: LoginUserDto) {
-    return this.userService.login(loginUserDto, true);
+  //更新用户信息
+  @Post(['update_password', 'admin/update_password'])
+  @RequireLogin()
+  async updatePassword(
+    @UserInfo('userId') userId: number,
+    @Body() passwordDto: UpdateUserPasswordDto,
+  ) {
+    return await this.userService.updatePassword(userId, passwordDto);
   }
 
-  @Get('refresh')
-  async refresh(@Query('refreshToken') refreshToken: string) {
-    return this.userService.refresh(refreshToken, false);
+  //刷新 token
+  @Get(['refresh', 'admin/refresh'])
+  async refresh(
+    @Query('refreshToken') refreshToken: string,
+    @Query('isAdmin') isAdmin: string,
+  ) {
+    return this.userService.refresh(refreshToken, isAdmin === 'true');
   }
 
-  @Get('admin/refresh')
-  async adminRefresh(@Query('refreshToken') refreshToken: string) {
-    return this.userService.refresh(refreshToken, true);
+  //获取用户信息
+  @Get('userInfo')
+  @RequireLogin()
+  async info(@UserInfo('userId') userId: number) {
+    return await this.userService.findUserDetailById(userId);
+  }
+
+  @Post(['update', 'admin/update'])
+  @RequireLogin()
+  async updateUserInfo(
+    @UserInfo('userId') userId: number,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
+    return await this.userService.update(userId, updateUserDto);
   }
 }
