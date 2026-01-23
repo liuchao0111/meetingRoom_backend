@@ -1,19 +1,9 @@
-import { EmailService } from './../email/email.service';
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  // Patch,
-  Param,
-  Delete,
-  // Query,
-} from '@nestjs/common';
+import { Controller, Post, Body, Get, Query } from '@nestjs/common';
 import { UserService } from './user.service';
-// import { CreateUserDto } from './dto/create-user.dto';
-// import { UpdateUserDto } from './dto/update-user.dto';
 import { RegisterUserDto } from './dto/register-user.dto';
 import { RedisService } from 'src/redis/redis.service';
+import { EmailService } from './../email/email.service';
+import { LoginUserDto } from './dto/login-user.dto';
 
 @Controller('user')
 export class UserController {
@@ -23,37 +13,14 @@ export class UserController {
     private readonly emailService: EmailService,
   ) {}
 
-  // @Post()
-  // create(@Body() createUserDto: CreateUserDto) {
-  //   return this.userService.create(createUserDto);
-  // }
-
-  @Get()
-  findAll() {
-    return this.userService.findAll();
-  }
-
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.userService.findOne(+id);
-  }
-
-  // @Patch(':id')
-  // update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-  //   return this.userService.update(+id, updateUserDto);
-  // }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.userService.remove(+id);
-  }
-
+  //注册用户
   @Post('register')
   register(@Body() registerUser: RegisterUserDto) {
     console.log(registerUser);
     return this.userService.register(registerUser);
   }
 
+  //获取注册码
   @Post('register-captcha')
   async captcha(@Body('address') address: string) {
     const code = Math.random().toString().slice(2, 8);
@@ -66,5 +33,27 @@ export class UserController {
     });
 
     return '发送成功';
+  }
+
+  //登陆
+  @Post('login')
+  async login(@Body() loginUserDto: LoginUserDto) {
+    return this.userService.login(loginUserDto, false);
+  }
+
+  //后台登陆
+  @Post('admin/login')
+  async adminLogin(@Body() loginUserDto: LoginUserDto) {
+    return this.userService.login(loginUserDto, true);
+  }
+
+  @Get('refresh')
+  async refresh(@Query('refreshToken') refreshToken: string) {
+    return this.userService.refresh(refreshToken, false);
+  }
+
+  @Get('admin/refresh')
+  async adminRefresh(@Query('refreshToken') refreshToken: string) {
+    return this.userService.refresh(refreshToken, true);
   }
 }
