@@ -5,7 +5,7 @@ import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { User } from './entities/user.entity';
 import { RegisterUserDto } from './dto/register-user.dto';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Like, Repository } from 'typeorm';
 import { md5 } from 'src/utils';
 import { Permission } from './entities/permission.entity';
 import { LoginUserVo } from './vo/login-user.vo';
@@ -166,7 +166,7 @@ export class UserService {
     }
   }
 
-  // 根据 userId 查找用户信息（私有方法）
+  // 根据 userId 查找用户信息（私有方法） 用来生成token 的用户信息
   private async findUserById(userId: number, isAdmin: boolean) {
     const user = await this.userRepository.findOne({
       where: {
@@ -314,5 +314,60 @@ export class UserService {
     });
 
     return '发送成功';
+  }
+
+  async freeUserById(id: number) {
+    const user = await this.userRepository.findOneBy({
+      id,
+    });
+
+    if (user) {
+      user.isFrozen = true;
+      await this.userRepository.save(user);
+    }
+  }
+
+  //根据传入的pageNo 和 pageNumber来检查跳页码数
+  async findUsersByPage(
+    pageNo: number,
+    pageSize: number,
+    username: string,
+    nickname: string,
+    email: string,
+  ) {
+    const skipCount = (pageNo - 1) * pageSize;
+
+    const condition: Record<string, any> = {};
+
+    if (username) {
+      condition.username = Like(`%${username}`);
+    }
+    if (nickname) {
+      condition.nickname = Like(`%${nickname}%`);
+    }
+    if (email) {
+      condition.email = Like(`%${email}%`);
+    }
+
+    const [users, totalCount] = await this.userRepository.findAndCount({
+      select: [
+        'id',
+        'username',
+        'nickname',
+        'email',
+        'phoneNumber',
+        'isFrozen',
+        'headPic',
+        'createTime',
+      ],
+      skip: skipCount,
+      take: pageSize,
+      where: condition,
+    });
+
+    return {
+      users,
+      totalCount,
+    };
   }
 }
